@@ -107,27 +107,7 @@ class InnerNode extends BPlusNode {
         try {
             BPlusNode child = getChild(numLessThanEqual(key, keys));
             Optional<Pair<DataBox, Long>> p = child.put(key, rid);
-            if (!p.isPresent()) { // child NotOverFlow
-                return Optional.empty();
-            } else {
-                DataBox overFlowKey = p.get().getFirst();
-                Long pageNum = p.get().getSecond(); // 新的pageNum一定在右边
-                int insertIndex = numLessThan(overFlowKey, keys);
-                keys.add(insertIndex, overFlowKey);
-                children.add(getIndexByKey(insertIndex), pageNum);
-                if (keys.size() <= metadata.getOrder() * 2) {// current Node NotOverFlow
-                    return Optional.empty();
-                } else { // inner Node OverFlow, InnerNode
-                    DataBox middleKey = keys.get(metadata.getOrder());
-                    List<DataBox> leftKeys = keys.subList(0, metadata.getOrder());
-                    List<DataBox> rightKeys = keys.subList(metadata.getOrder() + 1, keys.size());
-                    List<Long> leftChildren = children.subList(0, metadata.getOrder() + 1);
-                    List<Long> rightChildren = children.subList(metadata.getOrder() + 1, children.size());
-                    keys = leftKeys; children = leftChildren;
-                    InnerNode innerNode = new InnerNode(metadata, bufferManager, rightKeys, rightChildren, treeContext);
-                    return Optional.of(new Pair<>(middleKey, innerNode.page.getPageNum()));
-                }
-            }
+            return resolveSplit(p);
         } finally {
             sync();
         }
@@ -141,9 +121,34 @@ class InnerNode extends BPlusNode {
     public Optional<Pair<DataBox, Long>> bulkLoad(Iterator<Pair<DataBox, RecordId>> data,
             float fillFactor) {
         // TODO(proj2): implement
+        assert(data.hasNext());
+        BPlusNode child = getChild(children.size() - 1);
+        Optional<Pair<DataBox, Long>> p = child.bulkLoad(data, fillFactor);
+        return resolveSplit(p);
+    }
 
-
-        return Optional.empty();
+    private Optional<Pair<DataBox, Long>> resolveSplit(Optional<Pair<DataBox, Long>> p) {
+        if (!p.isPresent()) { // child NotOverFlow
+            return Optional.empty();
+        } else {
+            DataBox overFlowKey = p.get().getFirst();
+            Long pageNum = p.get().getSecond(); // 新的pageNum一定在右边
+            int insertIndex = numLessThan(overFlowKey, keys);
+            keys.add(insertIndex, overFlowKey);
+            children.add(getIndexByKey(insertIndex), pageNum);
+            if (keys.size() <= metadata.getOrder() * 2) {// current Node NotOverFlow
+                return Optional.empty();
+            } else { // inner Node OverFlow, InnerNode
+                DataBox middleKey = keys.get(metadata.getOrder());
+                List<DataBox> leftKeys = keys.subList(0, metadata.getOrder());
+                List<DataBox> rightKeys = keys.subList(metadata.getOrder() + 1, keys.size());
+                List<Long> leftChildren = children.subList(0, metadata.getOrder() + 1);
+                List<Long> rightChildren = children.subList(metadata.getOrder() + 1, children.size());
+                keys = leftKeys; children = leftChildren;
+                InnerNode innerNode = new InnerNode(metadata, bufferManager, rightKeys, rightChildren, treeContext);
+                return Optional.of(new Pair<>(middleKey, innerNode.page.getPageNum()));
+            }
+        }
     }
 
     // See BPlusNode.remove.

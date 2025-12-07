@@ -7,6 +7,7 @@ import edu.berkeley.cs186.database.databox.DataBox;
 import edu.berkeley.cs186.database.databox.Type;
 import edu.berkeley.cs186.database.memory.BufferManager;
 import edu.berkeley.cs186.database.memory.Page;
+import edu.berkeley.cs186.database.table.Record;
 import edu.berkeley.cs186.database.table.RecordId;
 
 import java.nio.ByteBuffer;
@@ -202,9 +203,73 @@ class LeafNode extends BPlusNode {
     public Optional<Pair<DataBox, Long>> bulkLoad(Iterator<Pair<DataBox, RecordId>> data,
             float fillFactor) {
         // TODO(proj2): implement
-
-        return Optional.empty();
+        try {
+            while (data.hasNext()) {
+                Pair<DataBox, RecordId> next = data.next();
+                DataBox databox = next.getFirst();
+                RecordId rid = next.getSecond();
+                keys.add(databox);
+                rids.add(rid);
+                if (keys.size() / ((float)metadata.getOrder() * 2) > fillFactor) { // overflow
+                    List<DataBox> leftKeys = new ArrayList<>(keys.subList(0, keys.size() - 1));
+                    List<RecordId> leftRids = new ArrayList<>(rids.subList(0, rids.size() - 1));
+                    List<DataBox> rightKeys = new ArrayList<>();
+                    List<RecordId> rightRids = new ArrayList<>();
+                    rightKeys.add(keys.get(keys.size() - 1));
+                    rightRids.add(rids.get(rids.size() - 1));
+                    keys = leftKeys;
+                    rids = leftRids;
+                    LeafNode leafNode = new LeafNode(metadata, bufferManager, rightKeys, rightRids, rightSibling, treeContext);
+                    return Optional.of(new Pair<>(rightKeys.get(0), leafNode.page.getPageNum()));
+                }
+            }
+            return Optional.empty();
+        } finally {
+            sync();
+        }
     }
+   /* private void constructLeafNodeIndex2LeafNode(Map<Integer, LeafNode> map, int index) {
+        map.put(index++, this);
+        Optional<LeafNode> rightSibling1 = getRightSibling();
+        if (rightSibling1.isPresent()) {
+            rightSibling1.get().constructLeafNodeIndex2LeafNode(map, index);
+        }
+    }
+    private Optional<Pair<DataBox, Long>> constructInnerNode(int left, int right, Map<Integer, LeafNode> map) {
+        if (right - left + 1 <= metadata.getOrder() * 2) {
+            List<DataBox> keys = new ArrayList<>();
+            List<Long> pages = new ArrayList<>();
+            for (int i = left + 1; i <= right; i++) {
+                keys.add(map.get(i).keys.get(0));
+                pages.add(map.get(i).getPage().getPageNum());
+            }
+            pages.add(0, map.get(left).getPage().getPageNum());
+            InnerNode root = new InnerNode(metadata, bufferManager, keys, pages, treeContext);
+        }
+    }
+    private int constructRightSibling(Iterator<Pair<DataBox, RecordId>> data, float fillFactor) {
+        if (!data.hasNext()) {
+            return 1;
+        }
+        Pair<DataBox, RecordId> next = data.next();
+        DataBox dataBox = next.getFirst();
+        RecordId rid = next.getSecond();
+        keys.add(dataBox);
+        rids.add(rid);
+        if (keys.size() / (float)metadata.getOrder() > fillFactor) { // overflow
+            List<DataBox> leftKeys = new ArrayList<>(keys.subList(0, keys.size() - 1));
+            List<RecordId> leftRids = new ArrayList<>(rids.subList(0, rids.size() - 1));
+            List<DataBox> rightKeys = new ArrayList<>();
+            List<RecordId> rightRids = new ArrayList<>();
+            rightKeys.add(keys.get(keys.size() - 1));
+            rightRids.add(rids.get(rids.size() - 1));
+            keys = leftKeys; rids = leftRids;
+            LeafNode leafNode = new LeafNode(metadata, bufferManager, rightKeys, rightRids, rightSibling, treeContext);
+            return 1 + leafNode.constructRightSibling(data, fillFactor);
+        } else {
+            return constructRightSibling(data, fillFactor);
+        }
+    }*/
 
     // See BPlusNode.remove.
     @Override

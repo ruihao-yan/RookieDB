@@ -260,17 +260,7 @@ public class BPlusTree {
         // Use the provided updateRoot() helper method to change
         // the tree's root if the old root splits.
         Optional<Pair<DataBox, Long>> p = root.put(key, rid);
-        if (p.isPresent()) {
-            DataBox first = p.get().getFirst();
-            Long second = p.get().getSecond();
-            List<DataBox> newKeys = new ArrayList<>();
-            List<Long> newPageNums = new ArrayList<>();
-            newKeys.add(first);
-            newPageNums.add(root.getPage().getPageNum());
-            newPageNums.add(second);
-            BPlusNode newRoot = new InnerNode(metadata, bufferManager, newKeys, newPageNums, lockContext);
-            updateRoot(newRoot);
-        }
+        updateRootIfPresent(p);
     }
 
     /**
@@ -300,8 +290,25 @@ public class BPlusTree {
         // Note: You should NOT update the root variable directly.
         // Use the provided updateRoot() helper method to change
         // the tree's root if the old root splits.
-
+        while (data.hasNext()) {
+            Optional<Pair<DataBox, Long>> p = root.bulkLoad(data, fillFactor);
+            updateRootIfPresent(p);
+        }
         return;
+    }
+
+    private void updateRootIfPresent(Optional<Pair<DataBox, Long>> p) {
+        if (p.isPresent()) {
+            DataBox first = p.get().getFirst();
+            Long second = p.get().getSecond();
+            List<DataBox> newKeys = new ArrayList<>();
+            List<Long> newPageNums = new ArrayList<>();
+            newKeys.add(first);
+            newPageNums.add(root.getPage().getPageNum());
+            newPageNums.add(second);
+            BPlusNode newRoot = new InnerNode(metadata, bufferManager, newKeys, newPageNums, lockContext);
+            updateRoot(newRoot);
+        }
     }
 
     /**
