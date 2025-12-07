@@ -165,7 +165,6 @@ class LeafNode extends BPlusNode {
             Optional<RecordId> k = getKey(key);
             if (!k.isPresent()) { // key 不在 DataBox 中
                 // NotOverFlow
-                // TODO
                 int order = metadata.getOrder();
                 int insertIndex = 0;
                 while (insertIndex < keys.size()) {
