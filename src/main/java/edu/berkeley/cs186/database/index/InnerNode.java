@@ -85,17 +85,9 @@ class InnerNode extends BPlusNode {
     public LeafNode get(DataBox key) {
         // TODO(proj2): implement
         BPlusNode node;
-        int index = findChildIndex(key);
+        int index = numLessThanEqual(key, keys);
         node = getChild(index);
         return node.get(key);
-    }
-    private int findChildIndex(DataBox key) {
-        for (int i = 0; i < this.keys.size(); i++) {
-            if (key.compareTo(keys.get(i)) < 0) {
-                return i;
-            }
-        }
-        return keys.size();
     }
 
     // See BPlusNode.getLeftmostLeaf.
@@ -112,8 +104,37 @@ class InnerNode extends BPlusNode {
     @Override
     public Optional<Pair<DataBox, Long>> put(DataBox key, RecordId rid) {
         // TODO(proj2): implement
-
-        return Optional.empty();
+        try {
+            BPlusNode child = getChild(numLessThanEqual(key, keys));
+            Optional<Pair<DataBox, Long>> p = child.put(key, rid);
+            if (!p.isPresent()) { // child NotOverFlow
+                return Optional.empty();
+            } else {
+                DataBox overFlowKey = p.get().getFirst();
+                Long pageNum = p.get().getSecond(); // 新的pageNum一定在右边
+                int insertIndex = numLessThan(overFlowKey, keys);
+                keys.add(insertIndex, overFlowKey);
+                children.add(getIndexByKey(insertIndex), pageNum);
+                if (keys.size() <= metadata.getOrder() * 2) {// current Node NotOverFlow
+                    return Optional.empty();
+                } else { // inner Node OverFlow, InnerNode
+                    // TODO
+                    DataBox middleKey = keys.get(metadata.getOrder());
+                    List<DataBox> leftKeys = keys.subList(0, metadata.getOrder());
+                    List<DataBox> rightKeys = keys.subList(metadata.getOrder() + 1, keys.size());
+                    List<Long> leftChildren = children.subList(0, metadata.getOrder() + 1);
+                    List<Long> rightChildren = children.subList(metadata.getOrder() + 1, children.size());
+                    keys = leftKeys; children = leftChildren;
+                    InnerNode innerNode = new InnerNode(metadata, bufferManager, rightKeys, rightChildren, treeContext);
+                    return Optional.of(new Pair<>(middleKey, innerNode.page.getPageNum()));
+                }
+            }
+        } finally {
+            sync();
+        }
+    }
+    private int getIndexByKey(int index) {
+        return index + 1;
     }
 
     // See BPlusNode.bulkLoad.
@@ -122,6 +143,7 @@ class InnerNode extends BPlusNode {
             float fillFactor) {
         // TODO(proj2): implement
 
+
         return Optional.empty();
     }
 
@@ -129,8 +151,9 @@ class InnerNode extends BPlusNode {
     @Override
     public void remove(DataBox key) {
         // TODO(proj2): implement
-
-        return;
+        LeafNode leafNode = get(key);
+        leafNode.remove(key);
+        sync();
     }
 
     // Helpers /////////////////////////////////////////////////////////////////

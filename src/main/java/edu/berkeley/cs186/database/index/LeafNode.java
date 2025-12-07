@@ -161,9 +161,42 @@ class LeafNode extends BPlusNode {
     @Override
     public Optional<Pair<DataBox, Long>> put(DataBox key, RecordId rid) {
         // TODO(proj2): implement
+        try {
+            Optional<RecordId> k = getKey(key);
+            if (!k.isPresent()) { // key 不在 DataBox 中
+                // NotOverFlow
+                // TODO
+                int order = metadata.getOrder();
+                int insertIndex = 0;
+                while (insertIndex < keys.size()) {
+                    if (keys.get(insertIndex).compareTo(key) > 0) {
+                        break;
+                    }
+                    insertIndex += 1;
+                }
+                keys.add(insertIndex, key);
+                rids.add(insertIndex, rid);
+                if (keys.size() <= 2 * order) {
+                    return Optional.empty();
+                } else { // 分裂
+                    List<DataBox> leftKeys = keys.subList(0, order);
+                    List<RecordId> leftRids = rids.subList(0, order);
+                    List<DataBox> rightKeys = keys.subList(order, keys.size());
+                    List<RecordId> rightRids = rids.subList(order, rids.size());
+                    keys = leftKeys; rids = leftRids;
+                    LeafNode newLeaf = new LeafNode(metadata, bufferManager, rightKeys, rightRids, rightSibling, treeContext);
+                    rightSibling = Optional.of(newLeaf.page.getPageNum());
+                    return Optional.of(new Pair<>(rightKeys.get(0), rightSibling.get()));
+                }
+            } else { // key 在 DataBox 中
+                throw new BPlusTreeException("Duplicate Put");
+            }
+        } finally {
+           sync();
+        }
 
-        return Optional.empty();
     }
+
 
     // See BPlusNode.bulkLoad.
     @Override
@@ -178,7 +211,13 @@ class LeafNode extends BPlusNode {
     @Override
     public void remove(DataBox key) {
         // TODO(proj2): implement
-        return;
+        Optional<RecordId> recordId = this.getKey(key);
+        if (recordId.isPresent()) {// 没有, doNothing
+            int index = this.getKeys().indexOf(key);
+            this.getKeys().remove(key);
+            this.getRids().remove(index);
+            sync();
+        }
     }
 
     // Iterators ///////////////////////////////////////////////////////////////
@@ -214,7 +253,7 @@ class LeafNode extends BPlusNode {
 
     /** Returns the right sibling of this leaf, if it has one. */
     Optional<LeafNode> getRightSibling() {
-        if (!rightSibling.isPresent()) {
+        if (!rightSibling.isPresent() || rightSibling.get() == -1) {
             return Optional.empty();
         }
 
